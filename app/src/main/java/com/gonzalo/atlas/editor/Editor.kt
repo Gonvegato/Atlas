@@ -753,6 +753,40 @@ class Editor(val mapa: Mapa, res: Resources, private val alGuardar: (Mapa) -> Un
         lienzo.enHilo { try { f() } finally { principal.post { ocupado = false } } }
     }
 
+    /**
+     * Una imagen como el propio mapa (un mapa hecho en otro programa): entra en una capa nueva debajo de todas, a su tamaño (nunca
+     * agrandada), centrada en el lienzo (o, si el mapa no tiene bordes, en [centro]). Encima se pintan las fronteras, las rutas y lo
+     * demás. [abre]: el archivo, cada vez que se le pide.
+     */
+    fun imagenComoMapa(abre: () -> java.io.InputStream?, centro: android.graphics.PointF? = null, nombre: String = "Mapa", alAcabar: (Boolean) -> Unit = {}) {
+        aviso("Poniendo la imagen como mapa…")
+        trabajo("Imagen como mapa") {
+            var bien = false
+            val m = com.gonzalo.atlas.lienzo.ImagenMapa.medidas(abre)
+            if (m == null) aviso("No he podido abrir esa imagen.")
+            else {
+                // A su tamaño; si el lienzo es más pequeño que ella, lo que quepa entero
+                val k = if (mapa.infinito) 1f else minOf(1f, mapa.ancho.toFloat() / m.anchoUtil, mapa.alto.toFloat() / m.altoUtil)
+                val w = m.anchoUtil * k; val h = m.altoUtil * k
+                val cx = if (mapa.infinito) (centro?.x ?: 0f) else mapa.ancho / 2f; val cy = if (mapa.infinito) (centro?.y ?: 0f) else mapa.alto / 2f
+                val x = kotlin.math.round(cx - w / 2f); val y = kotlin.math.round(cy - h / 2f)
+                val r = RectF(x, y, x + w, y + h)
+                var dicho = 0
+                bien = runCatching {
+                    com.gonzalo.atlas.lienzo.ImagenMapa.conFranjas(abre, m) { franja ->
+                        lienzo.ponImagenDeFondo(nombre, r, m.alto, m.muestra, franja) { p -> val d = (p * 4).toInt(); if (d in 1..3 && d != dicho) { dicho = d; aviso("Poniendo la imagen como mapa… ${d * 25} %") } }
+                    }
+                }.getOrDefault(false)
+                aviso(when {
+                    !bien -> "No se ha podido poner la imagen (¿es muy grande para la memoria de la tableta?)."
+                    m.reducida -> "Imagen puesta como mapa, a ${m.anchoUtil}×${m.altoUtil} px (era de ${m.ancho}×${m.alto}). Pinta encima: está debajo de todas las capas."
+                    else -> "Imagen puesta como mapa. Pinta encima: está debajo de todas las capas."
+                })
+            }
+            principal.post { alAcabar(bien) }
+        }
+    }
+
     // ---------------------------------------------------------------- nombres de los territorios en su sitio
 
     @Volatile private var ultimaTerr = -1

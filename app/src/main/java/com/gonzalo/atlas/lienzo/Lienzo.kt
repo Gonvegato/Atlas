@@ -1050,6 +1050,43 @@ class Lienzo(val mapa: Mapa, private val res: Resources) {
         cambiaCapas("Importar imagen") { capas += c; activa = id }
     }
 
+    /**
+     * Una imagen como el propio mapa (ver [ImagenMapa]): en una capa nueva DEBAJO de todas, para que lo que ya hay y lo que se pinte
+     * después (fronteras, rutas, nombres) quede encima. La capa en la que se estaba dibujando sigue siendo la misma.
+     * [r]: dónde cae en el mapa. [altoFuente]: las filas del archivo. [franja]: sus filas [a, b), como las da [ImagenMapa.conFranjas].
+     * Devuelve si se pudo entera (si no, no se añade nada). Se llama en el hilo del lienzo.
+     */
+    fun ponImagenDeFondo(nombre: String, r: RectF, altoFuente: Int, muestra: Int, franja: (Int, Int) -> ImagenMapa.Franja?, alAvanzar: (Float) -> Unit = {}): Boolean {
+        if (r.isEmpty || altoFuente <= 0) return false
+        val id = "c" + java.lang.Long.toString(System.nanoTime(), 36)
+        val c = CapaPx(CapaInfo(id, nombre, opacidad = 1f))
+        val pt = Paint(Paint.FILTER_BITMAP_FLAG)
+        val ky = r.height() / altoFuente
+        val n = max(1, muestra)
+        val ty0 = floor(r.top / L).toInt(); val ty1 = floor((r.bottom - 1) / L).toInt()
+        val tx0 = floor(r.left / L).toInt(); val tx1 = floor((r.right - 1) / L).toInt()
+        for (ty in ty0..ty1) {
+            if ((tx0..tx1).none { dentro(it, ty) }) continue
+            // Las filas del archivo que tocan esta fila de teselas, con dos de más por cada lado (así el borde de la franja no se nota)
+            val y0 = max(r.top, ty * L.toFloat()); val y1 = min(r.bottom, (ty + 1) * L.toFloat())
+            val s0 = floor((y0 - r.top) / ky).toInt(); val s1 = ceil((y1 - r.top) / ky).toInt()
+            val a = max(0, (s0 / n - 2) * n); val b = min(altoFuente, ((s1 + n - 1) / n + 2) * n)
+            val f = franja(a, b) ?: return false
+            val dst = RectF(r.left, r.top + a * ky, r.right, r.top + b * ky)
+            for (tx in tx0..tx1) {
+                if (!dentro(tx, ty)) continue
+                val t = Bitmap.createBitmap(L, L, Bitmap.Config.ARGB_8888)
+                val cv = Canvas(t); cv.translate(-tx * L.toFloat(), -ty * L.toFloat()); cv.clipRect(r)
+                cv.drawBitmap(f.bmp, f.zona, dst, pt)
+                c.teselas[clave(tx, ty)] = t
+            }
+            if (f.suelta) f.bmp.recycle()
+            alAvanzar((ty - ty0 + 1f) / (ty1 - ty0 + 1))
+        }
+        cambiaCapas("Imagen como mapa") { capas.add(0, c) }
+        return true
+    }
+
     /** Lo dibujado en la zona [r] en un mapa de bits (sin papel): para guardar un dibujo en tu biblioteca. */
     fun recorta(r: Rect, capa: CapaPx? = null): Bitmap {
         val b = Bitmap.createBitmap(max(1, r.width()), max(1, r.height()), Bitmap.Config.ARGB_8888)

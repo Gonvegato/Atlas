@@ -177,6 +177,18 @@ internal fun DialogoNuevo(e: EstadoApp, mundo: String?, cerrar: () -> Unit) {
     var nombreMundo by remember { mutableStateOf(Nombres.mundo()) }
     var tam by remember { mutableStateOf(TAMANOS[0]) }
     var papel by remember { mutableStateOf(Catalogo.PAPELES[0].second) }
+    // El mapa, de una imagen (hecho en otro programa): el lienzo mide lo que ella
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var imagen by remember { mutableStateOf<android.net.Uri?>(null) }
+    var medidas by remember { mutableStateOf<com.gonzalo.atlas.lienzo.ImagenMapa.Medidas?>(null) }
+    var noSeLee by remember { mutableStateOf(false) }
+    val elegir = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        Thread {
+            val m = com.gonzalo.atlas.lienzo.ImagenMapa.medidas { ctx.contentResolver.openInputStream(uri) }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { if (m != null) { imagen = uri; medidas = m; noSeLee = false } else { imagen = null; medidas = null; noSeLee = true } }
+        }.start()
+    }
     Dialog(cerrar) {
         Column(Modifier.background(T.PAPEL).border(2.dp, T.TINTA).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (mundo == null) "Mundo nuevo" else "Mapa nuevo", style = T.titular(28.sp))
@@ -188,10 +200,22 @@ internal fun DialogoNuevo(e: EstadoApp, mundo: String?, cerrar: () -> Unit) {
             Etiqueta("Su nombre", tam = 10.sp, color = T.GRIS)
             Campo(nombre, { nombre = it }, Modifier.fillMaxWidth())
             Etiqueta("Tamaño del lienzo", tam = 10.sp, color = T.GRIS)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (t in TAMANOS) Ficha(if (t.second == 0) t.first else "${t.first} ${t.second}×${t.third}", tam == t) { tam = t }
+            val m = medidas
+            if (m == null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (t in TAMANOS) Ficha(if (t.second == 0) t.first else "${t.first} ${t.second}×${t.third}", tam == t) { tam = t }
+                    Ficha("De una imagen…", false) { elegir.launch("image/*") }
+                }
+                Text(if (noSeLee) "No he podido leer esa imagen." else if (tam.second == 0) "Sin bordes: crece hacia donde dibujes." else "Se puede unir luego con otros mapas del mismo mundo.", style = T.texto(12.sp, T.GRIS))
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Ficha("El de la imagen: ${m.anchoUtil}×${m.altoUtil}", true) {}
+                    Ficha("Otra imagen…", false) { elegir.launch("image/*") }
+                    Ficha("Sin imagen", false) { imagen = null; medidas = null }
+                }
+                Text((if (m.reducida) "La imagen es de ${m.ancho}×${m.alto}: entra a la mitad las veces que haga falta para caber. " else "") +
+                    "El mapa es la imagen, y encima pintas tú: fronteras, territorios, rutas, lugares y nombres.", style = T.texto(12.sp, T.GRIS))
             }
-            Text(if (tam.second == 0) "Sin bordes: crece hacia donde dibujes." else "Se puede unir luego con otros mapas del mismo mundo.", style = T.texto(12.sp, T.GRIS))
             Etiqueta("Papel", tam = 10.sp, color = T.GRIS)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((n, c) in Catalogo.PAPELES) Row(Modifier.border(if (papel == c) 2.5.dp else 1.dp, if (papel == c) T.ACENTO else T.TINTA).pulsable { papel = c }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -201,7 +225,10 @@ internal fun DialogoNuevo(e: EstadoApp, mundo: String?, cerrar: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Boton("Crear", lleno = true) {
                     val w = mundo ?: e.bib.creaMundo(nombreMundo).id
-                    e.nuevoMapa(w, nombre, tam.second, tam.third, papel, tipo); cerrar()
+                    val mi = medidas
+                    if (mi != null && imagen != null) e.nuevoMapa(w, nombre, mi.anchoMapa, mi.altoMapa, papel, tipo, imagen)
+                    else e.nuevoMapa(w, nombre, tam.second, tam.third, papel, tipo)
+                    cerrar()
                 }
                 Boton("Cancelar") { cerrar() }
             }

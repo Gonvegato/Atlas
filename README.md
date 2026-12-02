@@ -17,6 +17,17 @@ etiqueta `v0.15.0`.
 - Las tierras generadas con la 2.3.0 o antes quedaron dibujadas en «Líneas» y «Color»: esas no se mueven ni se funden
   con las nuevas.
 
+## 2.5.0 — una imagen como mapa
+
+- Un mapa hecho en otro programa (exportado a PNG, JPG o WebP) puede ser el propio mapa. En «Mapa nuevo» → Tamaño del lienzo → **De una
+  imagen…**: el lienzo mide lo que la imagen y ella queda en una capa «Mapa», debajo de todas. Encima se pinta como siempre: fronteras
+  (la capa de Líneas y los territorios), color, rutas, lugares y nombres.
+- En un mapa que ya tienes: Capas → **Poner una imagen como mapa (debajo de todo)**. Entra a su tamaño, centrada, sin agrandarse; lo que
+  ya había pintado queda encima. Para cambiar la imagen por otra exportación del mismo tamaño, se pone la nueva (cae en el mismo sitio)
+  y se borra la capa de la anterior.
+- Entra hasta 8.192 px de lado a todo detalle; una más grande, a la mitad las veces que haga falta (se dice). Las grandes se leen por
+  franjas, sin tener la imagen entera en memoria.
+
 ## 2.4.1 — lo borrado se queda borrado
 
 - Vaciar una capa, cortar a otra capa o deshacer un cambio de capas borra también del disco lo que la capa tenía: antes, al volver a

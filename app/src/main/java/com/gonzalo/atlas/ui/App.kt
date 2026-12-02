@@ -163,9 +163,11 @@ class EstadoApp(val ctx: Context) {
 
     fun vuelve() { val id = pila.removeLastOrNull() ?: return; bib.abre(id)?.let { abreMapa(it) } }
 
-    fun nuevoMapa(mundo: String?, nombre: String, ancho: Int, alto: Int, papel: Int, tipo: String = "") {
+    /** [imagen]: el mapa es esa imagen (hecho en otro programa): entra debajo de las capas, y encima se pintan fronteras, rutas y nombres. */
+    fun nuevoMapa(mundo: String?, nombre: String, ancho: Int, alto: Int, papel: Int, tipo: String = "", imagen: android.net.Uri? = null) {
         val w = mundo ?: bib.creaMundo("").id
         abreMapa(bib.creaMapa(w, nombre, ancho, alto, papel, tipo))
+        if (imagen != null) editor?.imagenComoMapa({ ctx.contentResolver.openInputStream(imagen) })
     }
 
     /** Entra en un mundo: su interfaz propia (mapas, política, guerras, crónica). */

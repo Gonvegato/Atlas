@@ -553,6 +553,11 @@ private fun PanelCapas(e: EstadoApp, ed: Editor, mesa: Mesa) {
             lz.enHilo { lz.importaImagen(b, "Imagen", vis.left + vis.width() * 0.1f, vis.top + vis.height() * 0.1f, vis.width() * 0.8f) }
         }.start()
     }
+    val comoMapa = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        val vis = mesa.vista.visible()
+        ed.imagenComoMapa({ ctx.contentResolver.openInputStream(uri) }, android.graphics.PointF(vis.centerX(), vis.centerY()))
+    }
     val lista = lz.capas.toList()
     val normales = lista.count { !it.info.mascara }
     Text("$normales ${if (normales == 1) "capa" else "capas"}. La de arriba tapa a las de abajo. Toca una para pintar en ella; «⋯» abre sus opciones y la papelera la borra. Un grupo se ve, se esconde y se ordena entero.", style = O.texto(12.sp, O.GRIS))
@@ -686,6 +691,8 @@ private fun PanelCapas(e: EstadoApp, ed: Editor, mesa: Mesa) {
         InterruptorO("Grano del papel", ed.mapa.granoPapel) { ed.mapa.granoPapel = it; mesa.refresca(); ed.mapa.avisaVector() }
     }
     BotonO("Insertar una foto en una capa nueva") { importar.launch("image/*") }
+    // Un mapa hecho en otro programa, como el propio mapa: debajo de todas las capas, a su tamaño, para pintar encima
+    BotonO("Poner una imagen como mapa (debajo de todo)") { comoMapa.launch("image/*") }
     @Suppress("UNUSED_VARIABLE") val u = e.listas
 }
 
