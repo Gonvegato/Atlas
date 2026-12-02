@@ -209,17 +209,25 @@ class Lienzo(val mapa: Mapa, private val res: Resources) {
     }
 
 
-    /** Escribe lo cambiado (bloquea: se llama desde el hilo del lienzo). */
-    fun guarda() {
-        val d = mapa.dir ?: return
+    /**
+     * Escribe lo cambiado (bloquea: se llama desde el hilo del lienzo). Devuelve si se ha podido escribir todo: si no (sin sitio en la
+     * tableta, un error del disco), lo que no se escribió sigue pendiente para la próxima vez (antes se daba por guardado antes de
+     * escribirlo, y nadie se enteraba del fallo).
+     */
+    fun guarda(): Boolean {
+        val d = mapa.dir ?: return true
+        var bien = true
         sincronizaInfo()
         for (c in capas) {
             val cd = File(d, "capas/${c.info.id}"); cd.mkdirs()
             for (k in c.sucias.toList()) {
-                c.sucias.remove(k)
                 val f = File(cd, "${tx(k)}_${ty(k)}.png")
                 val b = c.teselas[k]
-                if (b == null) f.delete() else { val tmp = File(cd, f.name + ".tmp"); tmp.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; tmp.renameTo(f) }
+                val escrita = runCatching {
+                    if (b == null) { f.delete(); !f.exists() }
+                    else { val tmp = File(cd, f.name + ".tmp"); tmp.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; tmp.renameTo(f) || (f.delete() && tmp.renameTo(f)) }
+                }.getOrDefault(false)
+                if (escrita) c.sucias.remove(k) else bien = false
             }
         }
         // Los trazos como datos y el fondo de sus teselas
@@ -231,10 +239,14 @@ class Lienzo(val mapa: Mapa, private val res: Resources) {
             if (c.fondo.isEmpty()) { fd.deleteRecursively(); File(cd, "trazos.bin").delete(); File(cd, "trazos").deleteRecursively(); c.trozos.clear(); c.fondoSucias.clear(); continue }
             fd.mkdirs()
             for (k in c.fondoSucias.toList()) {
-                c.fondoSucias.remove(k)
                 val f = File(fd, "${tx(k)}_${ty(k)}.png")
                 val b = c.fondo[k]?.bmp
-                if (b == null) f.delete() else f.outputStream().use { (if (b === TESELA_VACIA) Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) else b).compress(Bitmap.CompressFormat.PNG, 100, it) }
+                // (con su archivo temporal, como las teselas: un corte a medias no deja la de antes rota)
+                val escrita = runCatching {
+                    if (b == null) { f.delete(); !f.exists() }
+                    else { val tmp = File(fd, f.name + ".tmp"); tmp.outputStream().use { (if (b === TESELA_VACIA) Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) else b).compress(Bitmap.CompressFormat.PNG, 100, it) }; tmp.renameTo(f) || (f.delete() && tmp.renameTo(f)) }
+                }.getOrDefault(false)
+                if (escrita) c.fondoSucias.remove(k) else { bien = false; c.trazosSucios = true }
             }
             // Los trazos, en trozos de 256: solo se escriben los trozos que han cambiado
             val grupos = c.trazosVivos().groupBy { (it.seq shr 8).toInt() }
@@ -267,6 +279,22 @@ class Lienzo(val mapa: Mapa, private val res: Resources) {
             else DeflaterOutputStream(File(td, f.name + ".tmp").outputStream(), Deflater(6)).use { it.write(a) }.also { File(td, f.name + ".tmp").renameTo(f) }
         }
         mapa.guardaMeta()
+        return bien
+    }
+
+    /** Las teselas (y las del fondo de los trazos) que tiene cada capa, por su id: lo que hay que mirar en el disco tras un cambio de capas. */
+    private fun clavesPorCapa(): Map<String, Pair<Set<Long>, Set<Long>>> = capas.associate { it.info.id to (HashSet(it.teselas.keys) to HashSet(it.fondo.keys)) }
+
+    /**
+     * Tras un cambio de capas (o al deshacerlo), cada capa se reescribe entera Y se borran del disco las teselas que tenía antes y ya
+     * no tiene: sin esto, sus archivos se quedaban en la carpeta y al volver a abrir el mapa reaparecía lo borrado (una capa vaciada
+     * volvía llena, lo cortado a otra capa salía duplicado).
+     */
+    private fun ensuciaTodo(antes: Map<String, Pair<Set<Long>, Set<Long>>>) {
+        for (c in capas) {
+            c.sucias.addAll(c.teselas.keys); c.fondoSucias.addAll(c.fondo.keys); c.trazosSucios = true
+            antes[c.info.id]?.let { (t, f) -> c.sucias.addAll(t); c.fondoSucias.addAll(f) }
+        }
     }
 
     /**
@@ -349,11 +377,13 @@ class Lienzo(val mapa: Mapa, private val res: Resources) {
     fun estadoCapas(): List<EstadoCapa> = capas.map { EstadoCapa(CapaInfo.de(it.info.json()), HashMap(it.teselas), HashMap(it.fondo), it.trazos, it.seq) }
 
     fun ponEstadoCapas(e: List<EstadoCapa>) {
+        val antes = clavesPorCapa()
         synchronized(cierre) {
             capas.clear()
             for (s in e) { val c = CapaPx(CapaInfo.de(s.info.json())); c.teselas.putAll(s.teselas); c.sucias.addAll(s.teselas.keys); c.fondo.putAll(s.fondo); c.fondoSucias.addAll(s.fondo.keys); c.trazos = s.trazos; c.seq = s.seq; c.trazosSucios = true; capas += c }
             if (capa(activa) == null) activa = capas.lastOrNull()?.info?.id.orEmpty()
         }
+        ensuciaTodo(antes)
         nitidez.olvida()
         sincronizaInfo(); version++; mapa.avisaVector(); avisaTodo()
     }
@@ -364,8 +394,11 @@ class Lienzo(val mapa: Mapa, private val res: Resources) {
      */
     fun edicionCapas(nombre: String, f: () -> Unit): Edicion.Capas {
         val antes = estadoCapas()
+        val claves = clavesPorCapa()
         f()
         sincronizaInfo()
+        // (lo que cada capa tenía y ya no tiene, a borrar del disco al guardar)
+        for (c in capas) claves[c.info.id]?.let { (t, fo) -> c.sucias.addAll(t.filter { !c.teselas.containsKey(it) }); c.fondoSucias.addAll(fo.filter { !c.fondo.containsKey(it) }) }
         nitidez.olvida(); version++
         return Edicion.Capas(nombre, antes, estadoCapas()).also { avisaTodo() }
     }
@@ -373,10 +406,11 @@ class Lienzo(val mapa: Mapa, private val res: Resources) {
     /** Cambia la estructura de capas con [f] y lo apunta para deshacer. */
     fun cambiaCapas(nombre: String, f: () -> Unit) = enHilo {
         val antes = estadoCapas()
+        val claves = clavesPorCapa()
         synchronized(cierre) { f() }
         sincronizaInfo()
-        // Las carpetas de las capas: se marcan sucias todas las teselas de las capas que quedan (se reescriben al guardar)
-        capas.forEach { it.sucias.addAll(it.teselas.keys); it.fondoSucias.addAll(it.fondo.keys); it.trazosSucios = true }
+        // Las carpetas de las capas: se marcan sucias todas las teselas de las capas que quedan (se reescriben al guardar) y las que tenían antes
+        ensuciaTodo(claves)
         apunta(Edicion.Capas(nombre, antes, estadoCapas()))
         nitidez.olvida()
         version++; mapa.avisaVector(); avisaTodo()

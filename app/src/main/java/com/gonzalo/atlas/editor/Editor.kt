@@ -773,9 +773,10 @@ class Editor(val mapa: Mapa, res: Resources, private val alGuardar: (Mapa) -> Un
     fun guardaYa(despues: () -> Unit = {}) {
         principal.removeCallbacks(guardar)
         lienzo.enHilo {
-            runCatching { lienzo.guarda() }
+            val bien = runCatching { lienzo.guarda() }.getOrDefault(false)
             runCatching { miniatura() }
-            principal.post { alGuardar(mapa); despues() }
+            // (si no se ha podido escribir todo —sin sitio, un error del disco—, se dice, lo pendiente sigue pendiente y no se sube a medias)
+            principal.post { if (bien) alGuardar(mapa) else aviso = "No se ha podido guardar el mapa entero (¿queda sitio en la tableta?). Lo que falta se vuelve a intentar." ; despues() }
         }
     }
 
