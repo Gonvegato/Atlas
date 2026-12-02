@@ -539,9 +539,19 @@ private fun PanelCapas(e: EstadoApp, ed: Editor, mesa: Mesa) {
     var abierta by remember { mutableStateOf<String?>(null) }
     val importar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        val b = runCatching { ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull() ?: return@rememberLauncherForActivityResult
         val vis = mesa.vista.visible()
-        lz.enHilo { lz.importaImagen(b, "Imagen", vis.left + vis.width() * 0.1f, vis.top + vis.height() * 0.1f, vis.width() * 0.8f) }
+        // Fuera del hilo de la pantalla y a un tamaño que quepa (como mucho 4.096 px de lado, como el calco): una foto de 50 MP daba un
+        // tirón largo o no cabía en memoria, y entonces no pasaba nada ni se decía nada.
+        Thread {
+            val b = runCatching {
+                val medidas = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, medidas) }
+                var n = 1; while (maxOf(medidas.outWidth, medidas.outHeight) / n > 4096) n *= 2
+                ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = n }) }
+            }.getOrNull()
+            if (b == null) { ed.avisa("No he podido abrir esa imagen."); return@Thread }
+            lz.enHilo { lz.importaImagen(b, "Imagen", vis.left + vis.width() * 0.1f, vis.top + vis.height() * 0.1f, vis.width() * 0.8f) }
+        }.start()
     }
     val lista = lz.capas.toList()
     val normales = lista.count { !it.info.mascara }

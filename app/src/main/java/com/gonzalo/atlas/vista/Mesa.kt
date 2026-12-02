@@ -453,8 +453,8 @@ class Mesa(ctx: Context, val editor: Editor, private val recurso: (String) -> Bi
                 cancelaCuentagotas()
                 maxDedos = maxOf(maxDedos, e.pointerCount)
                 val i = e.actionIndex
-                if (gesto == Gesto.DIFUMINAR && !esLapiz(e, i)) { editor.terminaDifuminar(); editor.deshacer(); gesto = Gesto.MOVER }
-                if (gesto == Gesto.LICUAR && !esLapiz(e, i)) { editor.terminaLicuar(); editor.deshacer(); gesto = Gesto.MOVER }
+                if (gesto == Gesto.DIFUMINAR && !esLapiz(e, i)) { editor.cancelaDifuminar(); gesto = Gesto.MOVER }
+                if (gesto == Gesto.LICUAR && !esLapiz(e, i)) { editor.cancelaLicuar(); gesto = Gesto.MOVER }
                 if (gesto == Gesto.TINTA && !esLapiz(e, i) && !esLapizActivo(e)) {
                     // Un segundo dedo mientras se dibuja con el dedo: era para mover; el trazo se cancela
                     cancelaTinta(); gesto = Gesto.MOVER

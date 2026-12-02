@@ -23,6 +23,9 @@ etiqueta `v0.15.0`.
   abrir el mapa, reaparecía lo borrado (una capa vaciada volvía llena; lo cortado salía duplicado).
 - Si el mapa no se puede guardar entero (sin sitio en la tableta, un error del disco), se avisa, lo que falta sigue pendiente y no se
   sube a medias. Antes el fallo pasaba en silencio.
+- Con Difuminar o Licuar puestos, un pellizco para acercar ya no se lleva tu último trazo: se quita solo lo que la pasada llevara hecho.
+- «Insertar una foto» con una imagen enorme ya no da un tirón ni falla en silencio: se abre aparte, a un tamaño que cabe, y si no se
+  puede, se dice.
 
 ## 2.4.0 — capas de verdad y el mundo en el tiempo
 

@@ -128,6 +128,12 @@ class Editor(val mapa: Mapa, res: Resources, private val alGuardar: (Mapa) -> Un
         lienzo.enHilo { var z: android.graphics.RectF? = null; for (i in xs.indices) d.punto(xs[i], ys[i], ps[i])?.let { r -> if (z == null) z = r else z!!.union(r) }; z?.let { principal.post { alPintar(it) } } }
     }
     fun terminaDifuminar() { val d = difumino ?: return; difumino = null; lienzo.enHilo { d.termina()?.let { lienzo.apunta(it) } } }
+    /**
+     * Un segundo dedo a media pasada (era para mover el mapa): se quita lo que la pasada llevara hecho, y SOLO eso. Antes se terminaba y se
+     * deshacía sin mirar: si la pasada aún no había cambiado nada (el primer punto solo toma muestra), el «deshacer» se llevaba el último
+     * trazo de verdad. Cada pellizco con Difuminar puesto, un trazo menos.
+     */
+    fun cancelaDifuminar() { val d = difumino ?: return; difumino = null; lienzo.enHilo { d.termina()?.let { lienzo.apunta(it); lienzo.deshacer() } } }
 
     // ---------------------------------------------------------------- licuar
 
@@ -141,6 +147,8 @@ class Editor(val mapa: Mapa, res: Resources, private val alGuardar: (Mapa) -> Un
         lienzo.enHilo { var z: android.graphics.RectF? = null; for (i in xs.indices) d.punto(xs[i], ys[i], ps[i])?.let { r -> if (z == null) z = r else z!!.union(r) }; z?.let { principal.post { alPintar(it) } } }
     }
     fun terminaLicuar() { val d = licuar ?: return; licuar = null; lienzo.enHilo { d.termina()?.let { lienzo.apunta(it) } } }
+    /** Lo mismo que [cancelaDifuminar], con Licuar. */
+    fun cancelaLicuar() { val d = licuar ?: return; licuar = null; lienzo.enHilo { d.termina()?.let { lienzo.apunta(it); lienzo.deshacer() } } }
 
     // ---------------------------------------------------------------- selección
 
