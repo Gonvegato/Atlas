@@ -17,6 +17,13 @@ etiqueta `v0.15.0`.
 - Las tierras generadas con la 2.3.0 o antes quedaron dibujadas en «Líneas» y «Color»: esas no se mueven ni se funden
   con las nuevas.
 
+## 2.4.1 — lo borrado se queda borrado
+
+- Vaciar una capa, cortar a otra capa o deshacer un cambio de capas borra también del disco lo que la capa tenía: antes, al volver a
+  abrir el mapa, reaparecía lo borrado (una capa vaciada volvía llena; lo cortado salía duplicado).
+- Si el mapa no se puede guardar entero (sin sitio en la tableta, un error del disco), se avisa, lo que falta sigue pendiente y no se
+  sube a medias. Antes el fallo pasaba en silencio.
+
 ## 2.4.0 — capas de verdad y el mundo en el tiempo
 
 - **Grupos de capas.** «+ Grupo» mete la capa elegida en un grupo nuevo; desde las opciones de cada capa («⋯» → Grupo) se mete
